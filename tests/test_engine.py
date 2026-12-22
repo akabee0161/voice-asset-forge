@@ -45,3 +45,19 @@ def test_from_env(monkeypatch):
     assert Engine.from_env().base_url == "http://127.0.0.1:50021"
     monkeypatch.setenv("VOICEVOX_URL", "http://127.0.0.1:1")
     assert Engine.from_env().base_url == "http://127.0.0.1:1"
+
+
+@pytest.mark.parametrize(
+    "call, answer",
+    [
+        (lambda e: e.audio_query("コイ", 1), {"detail": "x"}),
+        (lambda e: e.audio_query("コイ", 1), {"accent_phrases": [{"moras": [{"text": "コ"}]}]}),
+        (lambda e: e.mora_data([], 1), {"detail": "x"}),
+        (lambda e: e.speakers(), [{"name": "x"}]),
+    ],
+)
+def test_unexpected_answer_shape(fake, monkeypatch, call, answer):
+    engine = Engine(fake.url)
+    monkeypatch.setattr(engine, "_json", lambda *args, **kwargs: answer)
+    with pytest.raises(VoiceError, match="形"):
+        call(engine)

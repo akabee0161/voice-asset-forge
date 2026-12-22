@@ -8,6 +8,7 @@ import json
 import os
 import re
 import wave
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -19,7 +20,7 @@ from .shape import apply_arrows, apply_style, join_phrases, moras_of, normalize_
 from .voiceset import ID_PATTERN, Entry, VoiceSet
 
 # これがあれば、1 単語ではなく文として読む（句に割れるのが普通）
-SENTENCE_MARKS = re.compile(r"[\s、。,.！？!?]")
+SENTENCE_MARKS = re.compile(r"[\s、。,.！？!?・]")
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,13 @@ def _seconds(wav: bytes) -> float:
 
 
 @contextmanager
-def _naming(voice_set: VoiceSet, entry: Entry):
+def _naming(voice_set: VoiceSet, entry: Entry | None = None):
     """誤りに、セットのファイルと項目の名前を付ける。"""
     try:
         yield
     except VoiceError as e:
-        raise VoiceError(f"{voice_set.path}: {entry.id}: {e}") from e
+        name = f"{entry.id}: " if entry else ""
+        raise VoiceError(f"{voice_set.path}: {name}{e}") from e
 
 
 def _unchanged(record: object, entry: Entry, wav_path: Path) -> bool:
@@ -84,7 +86,8 @@ def _queries(voice_set: VoiceSet, entries: list[Entry], engine: Engine) -> list[
             if not same_reading(expected, read):
                 wrong.append(f"{entry.id}: 読みが違う（正しくは {expected}、Engine は {''.join(read)}）")
         except VoiceError as e:
-            wrong.append(f"{entry.id}: {e}（text にカナでない字があるときは reading を書く）")
+            hint = "reading にカナでない字がある" if entry.reading else "text にカナでない字があるときは reading を書く"
+            wrong.append(f"{entry.id}: {e}（{hint}）")
         queries.append((entry, query))
     if wrong:
         raise VoiceError(f"{voice_set.path}: {'; '.join(wrong)}")
@@ -116,8 +119,11 @@ def _voice(entry: Entry, query: dict, engine: Engine, speaker: int) -> tuple[byt
     return wav, record
 
 
-def _write(files: list[tuple[Path, bytes]]) -> None:
-    """全部を一時ファイルに書いてから置き換える。一時ファイルを書けなければ、何も変わらない。"""
+def _write(files: list[tuple[Path, bytes]], before_last: Callable[[], None]) -> None:
+    """全部を一時ファイルに書いてから置き換える。一時ファイルを書けなければ、何も変わらない。
+
+    before_last は最後の 1 つ（記録）を置き換える直前に呼ぶ。失敗すれば記録が古いまま残り、次の build でやり直せる。
+    """
     temps: list[tuple[Path, Path]] = []
     try:
         for path, data in files:
@@ -128,8 +134,10 @@ def _write(files: list[tuple[Path, bytes]]) -> None:
             with temp.open("xb") as f:
                 temps.append((temp, path))
                 f.write(data)
-        for temp, path in temps:
+        for temp, path in temps[:-1]:
             os.replace(temp, path)
+        before_last()
+        os.replace(*temps[-1])
     except OSError as e:
         raise VoiceError(f"書き出せない: {e}") from e
     finally:
@@ -138,8 +146,9 @@ def _write(files: list[tuple[Path, bytes]]) -> None:
 
 
 def build(voice_set: VoiceSet, engine: Engine) -> BuildResult:
-    version = engine.version()
-    speaker_name = engine.speaker_name(voice_set.speaker)
+    with _naming(voice_set):
+        version = engine.version()
+        speaker_name = engine.speaker_name(voice_set.speaker)
     previous = load_manifest(voice_set.manifest_path)
     old = previous.get("files") if isinstance(previous.get("files"), dict) else {}
     same_voice = previous.get("speaker") == voice_set.speaker and previous.get("engine_version") == version
@@ -167,16 +176,19 @@ def build(voice_set: VoiceSet, engine: Engine) -> BuildResult:
         "files": {entry.id: records[entry.id] for entry in voice_set.entries},
     }
     text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-    # 記録は最後に置き換える
-    _write([*wavs, (voice_set.manifest_path, text.encode("utf-8"))])
-
     removed: list[Path] = []
-    for file_id, record in old.items():
-        path = voice_set.out / f"{file_id}.wav"
-        if file_id in records or not ID_PATTERN.fullmatch(file_id):
-            continue
-        # この道具が作ったままの中身のときだけ消す（人が置き換えたファイルは残す）
-        if isinstance(record, dict) and path.is_file() and sha256(path.read_bytes()) == record.get("sha256"):
-            path.unlink()
-            removed.append(path)
+
+    def remove_stale() -> None:
+        for file_id, record in old.items():
+            path = voice_set.out / f"{file_id}.wav"
+            if file_id in records or not ID_PATTERN.fullmatch(file_id):
+                continue
+            # この道具が作ったままの中身のときだけ消す（人が置き換えたファイルは残す）
+            if isinstance(record, dict) and path.is_file() and sha256(path.read_bytes()) == record.get("sha256"):
+                path.unlink()
+                removed.append(path)
+
+    # 記録は最後に置き換える
+    with _naming(voice_set):
+        _write([*wavs, (voice_set.manifest_path, text.encode("utf-8"))], remove_stale)
     return BuildResult([path for path, _ in wavs], removed, kept)

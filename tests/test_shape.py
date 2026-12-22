@@ -117,3 +117,14 @@ def test_normalize_wav_never_clips_a_wave_with_a_sharp_peak():
 def test_normalize_wav_rejects_something_that_is_not_a_wav():
     with pytest.raises(VoiceError, match="WAV"):
         normalize_wav(b"RIFFfakeWAVE", -20.0)
+
+
+def test_voiceless_error_says_which_one():
+    q = query(phrase(mora("ス"), mora("ス", 0.0)))
+    with pytest.raises(VoiceError, match="2 番目の ス"):
+        apply_arrows(q, "ス→ス↑", 4)
+
+
+def test_count_error_shows_how_the_arrows_were_split():
+    with pytest.raises(VoiceError, match="コ↑｜イ↓↓｜ル→"):
+        apply_arrows(query(phrase(mora("コ"), mora("イ"))), "コ↑イ↓↓ル", 4)

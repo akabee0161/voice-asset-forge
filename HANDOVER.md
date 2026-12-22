@@ -8,10 +8,10 @@
 3. 釣る画面の背景（完了）
 4. 頼む人（完了）
 5. 魚の名前の声 ← 今ここ
-段階: 実装（4 タスク中 3）
+段階: 実装（4 タスク中 4）
 次にやること:
-- 声を作る道具 voicegen の実装（計画 `docs/superpowers/plans/2026-12-22-voicegen.md`）
-- big-fish-journey に写し、魚の名前 49 種類の声を作る
+- big-fish-journey に写す（道具の実装は済み。push・PR・GitHub の公開リポジトリ作りは依頼者の指示待ち）
+- big-fish-journey で魚の名前 49 種類の声を作り、依頼者が聞いて確かめる
 
 ## メモ
 

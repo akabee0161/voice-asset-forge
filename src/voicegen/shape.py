@@ -43,16 +43,21 @@ def apply_arrows(query: dict, pitch: str, step: float) -> dict:
     moras = moras_of(out)
     texts = [mora["text"] for mora in moras]
     if len(arrows) != len(moras):
-        raise VoiceError(f"矢印の直しの音の数 {len(arrows)} が、読みの音の数 {len(moras)}（{''.join(texts)}）と違う")
+        written_as = "｜".join(
+            text + ("↑" * count if count > 0 else "↓" * -count if count < 0 else "→") for text, count in arrows
+        )
+        raise VoiceError(
+            f"矢印の直し（{written_as}）の音の数 {len(arrows)} が、読みの音の数 {len(moras)}（{''.join(texts)}）と違う"
+        )
     pairs = zip(normalize([text for text, _ in arrows]), normalize(texts))
     for number, (written, read) in enumerate(pairs):
         if written != read:
             raise VoiceError(f"矢印の直しの {number + 1} 番目の字 {arrows[number][0]} が、読みの {texts[number]} と違う")
-    for (_, count), mora in zip(arrows, moras):
+    for number, ((_, count), mora) in enumerate(zip(arrows, moras), 1):
         if not count:
             continue
         if mora["pitch"] <= 0:
-            raise VoiceError(f"{mora['text']} は声の無い音なので、↑↓ が効かない（→ にする）")
+            raise VoiceError(f"{number} 番目の {mora['text']} は声の無い音なので、↑↓ が効かない（→ にする）")
         mora["pitch"] += count * step * SEMITONE
     return out
 

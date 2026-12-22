@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
                 styles = ", ".join(f"{style['name']}={style['id']}" for style in speaker["styles"])
                 print(f"{speaker['name']}: {styles}")
         elif args.command == "review":
-            only = args.only.split(",") if args.only else None
+            only = [i.strip() for i in args.only.split(",") if i.strip()] if args.only else None
             html = review_html(load_voice_set(args.set), only)
             out = args.out or Path("local") / f"{args.set.stem}-review.html"
             out.parent.mkdir(parents=True, exist_ok=True)

@@ -97,3 +97,9 @@ def test_command(built, tmp_path, monkeypatch, capsys):
     assert len(rows((tmp_path / "x" / "y.html").read_text(encoding="utf-8"))) == 2
     assert main(["review", str(built.path), "--only", "nope"]) == 1
     assert "nope" in capsys.readouterr().err
+
+
+def test_only_accepts_spaces(built, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["review", str(built.path), "--only", "koi, hana,"]) == 0
+    assert len(rows((tmp_path / "local" / "words-review.html").read_text(encoding="utf-8"))) == 2

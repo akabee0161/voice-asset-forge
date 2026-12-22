@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import wave
+from pathlib import Path
 
 import pytest
 from conftest import make_wav
@@ -236,3 +237,42 @@ def test_wav_length_is_recorded(fake, tmp_path):
     run(fake, vs)
     with wave.open(io.BytesIO((vs.out / "koi.wav").read_bytes())) as w:
         assert round(w.getnframes() / w.getframerate(), 2) == load_manifest(vs.manifest_path)["files"]["koi"]["seconds"]
+
+
+def test_reading_with_non_kana_is_named_as_reading(fake, tmp_path):
+    fake.readings = {"鯉": "コイ"}
+    with pytest.raises(VoiceError, match="reading にカナでない字"):
+        run(fake, make_set(tmp_path, [{"id": "koi", "text": "鯉", "reading": "鯉"}]))
+
+
+def test_unknown_speaker_and_write_errors_name_the_set(fake, tmp_path):
+    with pytest.raises(VoiceError, match=r"words\.json: 話者 99"):
+        run(fake, make_set(tmp_path, speaker=99))
+    vs = make_set(tmp_path)
+    vs.out.write_bytes(b"not a directory")
+    with pytest.raises(VoiceError, match=r"words\.json: 書き出せない"):
+        run(fake, vs)
+
+
+def test_failed_removal_is_retried_by_the_next_build(fake, tmp_path, monkeypatch):
+    run(fake, make_set(tmp_path))
+    vs = make_set(tmp_path, ENTRIES[:2])
+    real = Path.unlink
+
+    def fail(self, *args, **kwargs):
+        if self.name == "ayu.wav":
+            raise OSError("busy")
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail)
+    with pytest.raises(VoiceError, match="busy"):
+        run(fake, vs)
+    monkeypatch.setattr(Path, "unlink", real)
+    assert [p.name for p in run(fake, vs).removed] == ["ayu.wav"]
+
+
+def test_middle_dot_is_not_one_word(fake, tmp_path):
+    fake.readings = {"コイ・フナ": "コイ/フナ"}
+    vs = make_set(tmp_path, [{"id": "a", "text": "コイ・フナ"}])
+    run(fake, vs)
+    assert load_manifest(vs.manifest_path)["files"]["a"]["split"] is False
