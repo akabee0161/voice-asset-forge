@@ -1,4 +1,4 @@
-"""命令: python -m voicegen <speakers|build> [セット]"""
+"""命令: python -m voicegen <speakers|build|review> [セット]"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 from .build import build
 from .engine import Engine
 from .errors import VoiceError
+from .review import review_html
 from .voiceset import load_voice_set
 
 
@@ -17,12 +18,23 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("speakers", help="話者の一覧を出す")
     commands.add_parser("build", help="声を作る").add_argument("set", type=Path)
+    review = commands.add_parser("review", help="試聴ページを作る")
+    review.add_argument("set", type=Path)
+    review.add_argument("--out", type=Path, help="既定は local/<セットの名前>-review.html")
+    review.add_argument("--only", help="この id だけ（カンマ区切り）")
     args = parser.parse_args(argv)
     try:
         if args.command == "speakers":
             for speaker in Engine.from_env().speakers():
                 styles = ", ".join(f"{style['name']}={style['id']}" for style in speaker["styles"])
                 print(f"{speaker['name']}: {styles}")
+        elif args.command == "review":
+            only = args.only.split(",") if args.only else None
+            html = review_html(load_voice_set(args.set), only)
+            out = args.out or Path("local") / f"{args.set.stem}-review.html"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(html, encoding="utf-8")
+            print(f"作った: {out}")
         else:
             result = build(load_voice_set(args.set), Engine.from_env())
             for path in result.written:
