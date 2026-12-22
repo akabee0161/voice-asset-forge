@@ -183,6 +183,27 @@ def test_removes_only_what_it_made(fake, tmp_path):
     assert list(load_manifest(vs.manifest_path)["files"]) == ["koi"]
 
 
+def test_keeps_a_removed_entry_whose_wav_was_replaced(fake, tmp_path):
+    vs = make_set(tmp_path)
+    run(fake, vs)
+    (vs.out / "ayu.wav").write_bytes(b"mine")
+    result = run(fake, make_set(tmp_path, ENTRIES[:2]))
+    assert result.removed == []
+    assert (vs.out / "ayu.wav").read_bytes() == b"mine"
+
+
+def test_temp_file_does_not_follow_a_symlink(fake, tmp_path):
+    vs = make_set(tmp_path)
+    vs.out.mkdir()
+    victim = tmp_path / "victim.txt"
+    victim.write_bytes(b"keep")
+    (vs.out / ".koi.wav.tmp").symlink_to(victim)
+    run(fake, vs)
+    assert victim.read_bytes() == b"keep"
+    assert (vs.out / "koi.wav").read_bytes()[:4] == b"RIFF"
+    assert not (vs.out / "koi.wav").is_symlink()
+
+
 @pytest.mark.parametrize("content", [None, "{", "[]"])
 def test_broken_manifest_is_empty(tmp_path, content):
     path = tmp_path / "m.json"

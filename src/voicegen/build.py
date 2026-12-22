@@ -123,8 +123,11 @@ def _write(files: list[tuple[Path, bytes]]) -> None:
         for path, data in files:
             path.parent.mkdir(parents=True, exist_ok=True)
             temp = path.with_name(f".{path.name}.tmp")
-            temps.append((temp, path))
-            temp.write_bytes(data)
+            temp.unlink(missing_ok=True)
+            # "x" は新しく作るときだけ開くので、同じ名前のリンクの先を書き換えない
+            with temp.open("xb") as f:
+                temps.append((temp, path))
+                f.write(data)
         for temp, path in temps:
             os.replace(temp, path)
     except OSError as e:
@@ -168,9 +171,12 @@ def build(voice_set: VoiceSet, engine: Engine) -> BuildResult:
     _write([*wavs, (voice_set.manifest_path, text.encode("utf-8"))])
 
     removed: list[Path] = []
-    for file_id in old:
+    for file_id, record in old.items():
         path = voice_set.out / f"{file_id}.wav"
-        if file_id not in records and ID_PATTERN.fullmatch(file_id) and path.is_file():
+        if file_id in records or not ID_PATTERN.fullmatch(file_id):
+            continue
+        # この道具が作ったままの中身のときだけ消す（人が置き換えたファイルは残す）
+        if isinstance(record, dict) and path.is_file() and sha256(path.read_bytes()) == record.get("sha256"):
             path.unlink()
             removed.append(path)
     return BuildResult([path for path, _ in wavs], removed, kept)
