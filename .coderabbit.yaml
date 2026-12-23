@@ -1,0 +1,7 @@
+# 組織の画面（Organization UI）の設定を引き継ぎ、ここではレビューから外すパスだけを足す。
+# inheritance が無いと、このファイルだけが使われ、画面の設定（日本語など）が効かなくなる。
+inheritance: true
+reviews:
+  path_filters:
+    # 作成時点の作業ログ（後から更新しない）
+    - "!docs/superpowers/**"
