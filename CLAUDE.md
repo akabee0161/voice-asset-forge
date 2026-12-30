@@ -1,6 +1,6 @@
 # voice-asset-forge
 
-使い方と書式は `README.md`。ここは Claude の決まり。
+紹介と使い方は `README.md`、書式と命令の細かい動きは `docs/voice-set.md`。ここは Claude の決まり。
 
 ## 声
 
@@ -10,7 +10,7 @@
 
 ## 入れないもの
 
-- forge（このリポジトリ）には、どのゲームの名前・文も入れない（`docs/` と `HANDOVER.md` は除く）。見本は、どのゲームのものでもない単語にする
+- forge（このリポジトリ）には、どのゲームの名前・文も入れない（`docs/superpowers/` と `HANDOVER.md` は除く）。見本は、どのゲームのものでもない単語にする
 - WAV はコミットしない
 
 ## Engine
@@ -22,4 +22,4 @@
 - テスト: `.venv/bin/pytest -q`（Engine が無くても通る）
 - 実行時の依存は標準ライブラリだけ
 - コミットは Conventional Commits と日本語
-- `docs/superpowers/` は作成時点のログ。今の状態の正典は `README.md` と `CLAUDE.md`
+- `docs/superpowers/` は作成時点のログ。今の状態の正典は `README.md`・`docs/voice-set.md`・`CLAUDE.md`
